@@ -8,5 +8,6 @@
 .git
 ideas-static
 backups
+certs
 *.tar
 *.tar.gz

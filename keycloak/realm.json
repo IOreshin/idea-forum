@@ -1,0 +1,47 @@
+{
+  "realm": "idea-forum",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["ru", "en"],
+  "defaultLocale": "ru",
+  "ssoSessionIdleTimeout": 43200,
+  "ssoSessionMaxLifespan": 43200,
+  "groups": [{ "name": "idea-forum-admins" }],
+  "clients": [{
+    "clientId": "idea-forum",
+    "enabled": true,
+    "protocol": "openid-connect",
+    "publicClient": false,
+    "secret": "${OIDC_CLIENT_SECRET}",
+    "standardFlowEnabled": true,
+    "directAccessGrantsEnabled": false,
+    "redirectUris": ["https://${DOMAIN}/oauth2/callback"],
+    "attributes": { "post.logout.redirect.uris": "https://${DOMAIN}/*" },
+    "protocolMappers": [{
+      "name": "groups",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-group-membership-mapper",
+      "config": {
+        "claim.name": "groups",
+        "full.path": "false",
+        "id.token.claim": "true",
+        "access.token.claim": "true",
+        "userinfo.token.claim": "true"
+      }
+    }]
+  }],
+  "users": [{
+    "username": "${APP_ADMIN_USER}",
+    "enabled": true,
+    "email": "${APP_ADMIN_USER}@${DOMAIN}",
+    "emailVerified": true,
+    "firstName": "Admin",
+    "lastName": "Forum",
+    "groups": ["/idea-forum-admins"],
+    "credentials": [{ "type": "password", "value": "${APP_ADMIN_PASSWORD}", "temporary": true }],
+    "requiredActions": ["UPDATE_PASSWORD"]
+  }]
+}

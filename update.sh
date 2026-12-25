@@ -18,9 +18,14 @@ for arg in "$@"; do
   esac
 done
 
-if [ -f Dockerfile ] && [ -z "$archive" ]; then file=docker-compose.yml
-else file=docker-compose.prod.yml; fi
-dc() { docker compose -f "$file" "$@"; }
+dc() { docker compose -f docker-compose.yml "$@"; }
+
+for name in DOMAIN OIDC_CLIENT_SECRET COOKIE_SECRET KC_DB_PASSWORD KC_ADMIN_PASSWORD APP_ADMIN_PASSWORD; do
+  grep -q "^$name=." .env 2>/dev/null || { echo "В .env нет $name. Запустите bash setup.sh <домен>" >&2; exit 1; }
+done
+for f in certs/fullchain.pem certs/privkey.pem; do
+  [ -f "$f" ] || { echo "Нет файла $f" >&2; exit 1; }
+done
 
 # Защита от запуска с пустой базой из-за смены имени проекта compose
 project=$(dc config | sed -n 's/^name: //p')
@@ -53,38 +58,49 @@ else
   exit 1
 fi
 
-# Останавливаем всё, включая старые контейнеры backend/frontend. Тома не удаляются.
+# Сторонние образы скачиваем до остановки (в архиве они уже есть)
+dc pull --ignore-buildable --policy missing
+
+# Останавливаем всё. Тома не удаляются.
 dc down --remove-orphans
 
 mkdir -p backups
-backup="backups/data-$(date +%Y%m%d-%H%M%S).tar.gz"
-if ! dc run --rm --no-deps -T app tar -C /data -czf - . > "$backup"; then
-  echo "Бэкап не удался, обновление отменено" >&2
-  rm -f "$backup"
-  [ -z "$current" ] || { docker tag "$PREVIOUS" "$IMAGE"; dc up -d --no-build; }
-  exit 1
-fi
-echo "Бэкап: $backup"
-ls -1t backups/data-*.tar.gz | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f
+chmod 700 backups
+stamp=$(date +%Y%m%d-%H%M%S)
+backup="backups/data-$stamp.tar.gz"
+kc_backup="backups/keycloak-$stamp.sql.gz"
 
-healthy() {
-  for _ in $(seq 1 30); do
-    [ "$(docker inspect --format '{{.State.Health.Status}}' idea-forum 2>/dev/null)" = healthy ] && return 0
-    sleep 2
-  done
-  return 1
+make_backup() {
+  dc run --rm --no-deps -T app tar -C /data -czf - . > "$backup" &&
+  dc up -d --wait keycloak-db &&
+  dc exec -T keycloak-db pg_dump -U keycloak keycloak | gzip > "$kc_backup"
 }
 
-if dc up -d --no-build && healthy; then
+if ! make_backup; then
+  echo "Бэкап не удался, обновление отменено" >&2
+  rm -f "$backup" "$kc_backup"
+  [ -z "$current" ] || docker tag "$PREVIOUS" "$IMAGE"
+  dc up -d --no-build
+  exit 1
+fi
+echo "Бэкап: $backup, $kc_backup"
+for pattern in 'data-*.tar.gz' 'keycloak-*.sql.gz'; do
+  ls -1t backups/$pattern | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f
+done
+
+if dc up -d --no-build --wait --wait-timeout 300; then
+  dc restart caddy   # перечитать Caddyfile и сертификат
   echo "Обновление выполнено."
   exit 0
 fi
 
-echo "Новая версия не запустилась:" >&2
-dc logs --tail 50 app >&2 || true
-if [ -n "$current" ]; then
+echo "Не все сервисы запустились:" >&2
+dc ps >&2 || true
+dc logs --tail 50 >&2 || true
+health=$(docker inspect --format '{{.State.Health.Status}}' idea-forum 2>/dev/null || true)
+if [ -n "$current" ] && [ "$health" != healthy ]; then
   docker tag "$PREVIOUS" "$IMAGE"
-  dc up -d --no-build --force-recreate
-  echo "Возвращён предыдущий образ." >&2
+  dc up -d --no-build --force-recreate app
+  echo "Возвращён предыдущий образ приложения." >&2
 fi
 exit 1

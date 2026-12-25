@@ -16,7 +16,7 @@ for arg in "$@"; do
   esac
 done
 
-for f in Dockerfile api/main.py api/server.py api/requirements.txt \
+for f in Dockerfile caddy/Caddyfile keycloak/realm.json api/main.py api/server.py api/requirements.txt \
          frontend/package.json frontend/package-lock.json; do
   [ -f "$f" ] || { echo "Нет файла $f" >&2; exit 1; }
 done
@@ -24,7 +24,8 @@ done
 docker compose -f docker-compose.yml build ${flags[@]+"${flags[@]}"}
 
 if [ "$export_image" = 1 ]; then
-  docker save idea-forum:latest | gzip > idea-forum.tar.gz
+  docker compose -f docker-compose.yml pull --ignore-buildable --policy missing
+  docker save $(docker compose -f docker-compose.yml config --images) | gzip > idea-forum.tar.gz
   echo "Образ сохранён: idea-forum.tar.gz"
 fi
 echo "Сборка готова."

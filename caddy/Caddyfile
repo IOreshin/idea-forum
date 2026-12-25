@@ -1,0 +1,19 @@
+{$DOMAIN} {
+	tls /certs/fullchain.pem /certs/privkey.pem
+
+	redir / /idea-forum/
+
+	# Консоль Keycloak и realm master - только с адресов из ADMIN_ALLOW_IPS
+	@admin_denied {
+		path /auth/admin /auth/admin/* /auth/realms/master/*
+		not remote_ip {$ADMIN_ALLOW_IPS}
+	}
+	respond @admin_denied 403
+
+	handle /auth/* {
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		reverse_proxy oauth2-proxy:4180
+	}
+}
