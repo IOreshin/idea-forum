@@ -1,0 +1,16 @@
+services:
+  app:
+    image: idea-forum:latest
+    container_name: idea-forum
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-5454}:8000"
+    environment:
+      USERINFO_URL: ${USERINFO_URL:-}
+      ADMIN_GROUPS: ${ADMIN_GROUPS:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+    volumes:
+      - idea-data:/data
+
+volumes:
+  idea-data:

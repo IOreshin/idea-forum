@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/*.db
+**/.env
+**/*.local
+.git
+ideas-static
+backups
+*.tar
+*.tar.gz
