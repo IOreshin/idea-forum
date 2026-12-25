@@ -1,25 +1,56 @@
 # Развёртывание idea-forum (один контейнер)
 
-## Команды
-    cp .env.example .env        # указать USERINFO_URL и ADMIN_GROUPS
-    bash update.sh              # первый запуск и каждое обновление
-    bash build.sh --clean       # только полная пересборка
+## Первый запуск
 
-Сервер без исходников: `bash build.sh --export`, перенести `idea-forum.tar.gz`,
-`update.sh`, `docker-compose.prod.yml`, `.env`, затем `bash update.sh idea-forum.tar.gz`.
+1. Склонировать репозиторий и перейти в директорию:
+```bash
+git clone https://github.com/IOreshin/idea-forum
+cd idea-forum
+```
+
+2. Создать файл настроек и указать в нём `USERINFO_URL` и `ADMIN_GROUPS`:
+```bash
+cp .env.example .env
+```
+
+3. Собрать и запустить:
+```bash
+sudo bash build.sh
+sudo docker compose up -d
+```
+
+Проверка: `curl http://localhost:5454/api/health` должен вернуть `{"status":"ok"}`.
+Само приложение работает только через прокси с авторизацией. По http:://localhost:5454 должна открыться страничка, но доступа для создания/изменения записей не будет.
+
+## Обновление
+
+```bash
+cd idea-forum
+git pull
+sudo bash update.sh --no-pull
+```
+
+## Сервер без исходников
+
+На машине сборки выполнить `sudo bash build.sh --export`, перенести на сервер
+`idea-forum.tar.gz`, `update.sh`, `docker-compose.prod.yml` и `.env`, затем:
+```bash
+sudo bash update.sh idea-forum.tar.gz
+```
 
 ## Внешняя авторизация
-Приложение слушает порт 5454. Прокси (oauth2-proxy и т.п.) должен:
+
+Прокси (oauth2-proxy и т.п.) должен:
 - направлять `/idea-forum/` на порт 5454 (префикс можно срезать или оставить);
-- передавать приложению cookie пользователя (или заголовок Authorization).
+- передавать приложению cookie пользователя (или заголовок `Authorization`).
 
 Сервер сам запрашивает `USERINFO_URL` с этими заголовками. Админ: пользователь,
 у которого в `groups` есть одна из `ADMIN_GROUPS`. Свои группы видно по адресу `/idea-forum/api/me`.
 
-Локальная разработка без авторизации: `AUTH_DEBUG_USER=имя` в окружении backend.
-Не задавайте эту переменную на сервере.
-
 ## Восстановление данных из бэкапа
-    docker compose down
-    docker compose run --rm --no-deps -T app sh -c 'rm -rf /data/* && tar -C /data -xzf -' < backups/ИМЯ.tar.gz
-    docker compose up -d
+
+```bash
+sudo docker compose down
+sudo docker compose run --rm --no-deps -T app sh -c 'rm -rf /data/* && tar -C /data -xzf -' < backups/ИМЯ.tar.gz
+sudo docker compose up -d
+```

@@ -29,3 +29,6 @@ frontend/nginx.conf
 *.sw?
 api/idea-forum.db
 .env
+
+backups/
+*.tar.gz
